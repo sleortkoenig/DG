@@ -167,7 +167,6 @@
       <button onclick="joinRoom()" style="margin-top: 8px;">Join</button>
     </div>
     <p class="note">One person creates the room and shares the code. The other joins. All L$ transfers are logged for settlement in Second Life.</p>
-      ⚠️ Firebase config not set. Replace the placeholder in the script before using.
     </div>
   </div>
 
@@ -289,8 +288,6 @@ import { getDatabase, ref, set, onValue, update } from "https://www.gstatic.com/
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-const tasks = [ /* ... full task list from previous version ... */ ];
-// (For brevity in this write, the full arrays are included below in the complete file logic)
 
 // Full task / decision / surprise arrays (copied from previous version)
 const fullTasks = [
