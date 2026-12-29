@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Domme's Gambit – Live Sync</title>
+<style>
+  :root {
+    --bg: #0f0f12;
+    --card: #1a1a22;
+    --accent: #c0392b;
+    --accent-dark: #922b21;
+    --gold: #d4af37;
+    --text: #e8e8e8;
+    --muted: #888;
+    --success: #27ae60;
+    --warning: #f39c12;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .container { max-width: 1100px; margin: 0 auto; }
+  h1 { text-align: center; color: var(--gold); margin-bottom: 8px; font-size: 2.2rem; }
+  .subtitle { text-align: center; color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
+
+  .setup, .game, .paused { background: var(--card); border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+  .setup h2, .game h2 { color: var(--gold); margin-bottom: 16px; }
+
+  .row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .col { flex: 1; min-width: 200px; }
+  label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 0.9rem; }
+  input[type="number"], input[type="text"] {
+    width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #333;
+    background: #111; color: var(--text); font-size: 1rem;
+  }
+
+  button {
+    background: var(--accent); color: white; border: none; padding: 12px 18px;
+    border-radius: 6px; cursor: pointer; font-size: 0.95rem; font-weight: 600;
+    transition: background 0.15s;
+  }
+  button:hover { background: var(--accent-dark); }
+  button.secondary { background: #333; }
+  button.secondary:hover { background: #444; }
+  button.success { background: var(--success); }
+  button.success:hover { background: #1e8449; }
+  button.warning { background: var(--warning); color: #111; }
+  button.danger { background: #7b241c; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin-bottom: 20px;
+  }
+  .stat {
+    background: #111; padding: 16px; border-radius: 8px; text-align: center;
+    border: 1px solid #2a2a2a;
+  }
+  .stat .label { color: var(--muted); font-size: 0.85rem; }
+  .stat .value { font-size: 1.8rem; font-weight: 700; color: var(--gold); margin-top: 4px; }
+  .stat .value.sub { color: #e74c3c; }
+  .stat .value.domme { color: var(--success); }
+
+  .task-box {
+    background: #111; border: 2px solid var(--accent); border-radius: 10px;
+    padding: 20px; margin-bottom: 20px; min-height: 100px;
+  }
+  .task-box h3 { color: var(--gold); margin-bottom: 10px; }
+  .task-box p { font-size: 1.15rem; line-height: 1.5; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .section-title { color: var(--gold); margin: 16px 0 10px; font-size: 1.1rem; }
+
+  .log {
+    background: #0a0a0c; border-radius: 8px; padding: 12px; max-height: 220px;
+    overflow-y: auto; font-family: monospace; font-size: 0.88rem; line-height: 1.5;
+  }
+  .log-entry { padding: 4px 0; border-bottom: 1px solid #222; }
+  .log-entry.penalty { color: #e74c3c; }
+  .log-entry.transfer { color: var(--gold); }
+  .log-entry.system { color: var(--muted); }
+
+  .safe-word {
+    position: fixed; bottom: 20px; right: 20px; z-index: 100;
+    background: #7b241c; font-size: 1.1rem; padding: 16px 24px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .paused-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: flex; align-items: center; justify-content: center; z-index: 200;
+  }
+  .paused-box {
+    background: var(--card); padding: 40px; border-radius: 12px; text-align: center;
+    max-width: 400px;
+  }
+  .paused-box h2 { color: var(--warning); margin-bottom: 16px; }
+
+  .hidden { display: none !important; }
+  .note { color: var(--muted); font-size: 0.85rem; margin-top: 12px; }
+  .room-code { font-size: 1.4rem; color: var(--gold); letter-spacing: 2px; font-weight: bold; }
+
+  .spin-area { text-align: center; margin: 16px 0 24px; }
+  .bottle {
+    width: 80px; height: 80px; margin: 0 auto 12px;
+    background: linear-gradient(135deg, #8B4513, #D2691E);
+    border-radius: 40% 40% 20% 20%;
+    position: relative;
+    transform-origin: center bottom;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .bottle::before {
+    content: "";
+    position: absolute; top: -18px; left: 50%; transform: translateX(-50%);
+    width: 12px; height: 28px; background: #555; border-radius: 4px;
+  }
+  .bottle.spinning {
+    animation: spinBottle 2.4s cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+  }
+  @keyframes spinBottle {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(var(--spin-deg, 1080deg)); }
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    display: flex; align-items: center; justify-content: center; z-index: 150;
+  }
+  .modal {
+    background: var(--card); padding: 24px; border-radius: 12px; width: 320px;
+    text-align: center;
+  }
+  .modal h3 { color: var(--gold); margin-bottom: 16px; }
+  .modal input { margin-bottom: 16px; }
+  .modal .controls { justify-content: center; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Domme's Gambit</h1>
+  <p class="subtitle">Live Sync • Financial Domination Session • Settle all L$ in Second Life after the game</p>
+
+  <!-- SETUP -->
+  <div id="setup" class="setup">
+    <h2>Create or Join a Room</h2>
+    <div class="row">
+      <div class="col">
+        <label>Sub's Starting Balance (L$)</label>
+        <input type="number" id="startBalance" value="100" min="1">
+      </div>
+      <div class="col">
+        <label>Erection Loss Penalty (L$)</label>
+        <input type="number" id="erectionPenalty" value="10" min="1">
+      </div>
+    </div>
+    <div class="controls">
+      <button onclick="createRoom()">Create Room</button>
+      <button class="secondary" onclick="showJoin()">Join Room</button>
+    </div>
+    <div id="joinArea" class="hidden" style="margin-top: 16px;">
+      <label>Room Code</label>
+      <input type="text" id="joinCode" placeholder="Enter room code" style="text-transform: uppercase;">
+      <button onclick="joinRoom()" style="margin-top: 8px;">Join</button>
+    </div>
+    <p class="note">One person creates the room and shares the code. The other joins. All L$ transfers are logged for settlement in Second Life.</p>
+    <div id="configWarning" class="note" style="color: #f39c12; margin-top: 16px;">
+      ⚠️ Firebase config not set. Replace the placeholder in the script before using.
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="game" class="game hidden">
+    <div style="text-align: center; margin-bottom: 12px;">
+      Room: <span class="room-code" id="roomDisplay"></span>
+    </div>
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Sub Remaining</div>
+        <div class="value sub" id="subBalance">0 L$</div>
+      </div>
+      <div class="stat">
+        <div class="label">Domme Collected</div>
+        <div class="value domme" id="dommeBalance">0 L$</div>
+      </div>
+      <div class="stat">
+        <div class="label">Session Time</div>
+        <div class="value" id="timer">00:00</div>
+      </div>
+    </div>
+
+    <div class="task-box">
+      <h3 id="taskTitle">Current Task</h3>
+      <p id="taskText">Waiting for the Domme to draw a task...</p>
+    </div>
+
+    <div class="spin-area">
+      <div class="bottle" id="bottle"></div>
+      <button onclick="spinBottle()">Spin the Bottle</button>
+    </div>
+
+    <div class="section-title">Domme Controls</div>
+    <div class="controls">
+      <button onclick="drawTask()">Draw Task Card</button>
+      <button onclick="drawDecision()">Decision Point</button>
+      <button onclick="surpriseChallenge()">Surprise Challenge</button>
+      <button class="warning" onclick="imposePenalty()">Impose Penalty</button>
+      <button class="secondary" onclick="openCustomModal()">Add Custom Card</button>
+      <button class="danger" onclick="endGame()">End Game</button>
+    </div>
+
+    <div class="section-title">Sub Actions</div>
+    <div class="controls">
+      <button class="warning" onclick="erectionLost()">Erection Lost</button>
+      <button class="success" onclick="completeTask()">Task Completed</button>
+      <button class="secondary" onclick="requestCheckIn()">Request Check-In</button>
+    </div>
+
+    <div class="section-title">Session Log</div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<button class="safe-word" id="safeWordBtn" onclick="togglePause()">SAFE WORD</button>
+
+<div id="paused" class="paused-overlay hidden">
+  <div class="paused-box">
+    <h2>SESSION PAUSED</h2>
+    <p style="margin-bottom: 20px;">Safe word used. Take a moment.</p>
+    <button onclick="togglePause()">Resume Session</button>
+  </div>
+</div>
+
+<!-- Amount Modal -->
+<div id="amountModal" class="modal-overlay hidden">
+  <div class="modal">
+    <h3 id="modalTitle">Enter Amount</h3>
+    <input type="number" id="modalAmount" value="10" min="1">
+    <div class="controls">
+      <button onclick="confirmAmount()">Confirm</button>
+      <button class="secondary" onclick="closeAmountModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Custom Card Modal -->
+<div id="customModal" class="modal-overlay hidden">
+  <div class="modal" style="width: 420px;">
+    <h3>Add Custom Card</h3>
+    <label>Type</label>
+    <select id="customType" style="width:100%; padding:10px; margin-bottom:12px; background:#111; color:#e8e8e8; border:1px solid #333; border-radius:6px;">
+      <option value="task">Task Card</option>
+      <option value="decision">Decision Point</option>
+      <option value="surprise">Surprise Challenge</option>
+    </select>
+    <div id="customTitleRow">
+      <label>Title (for Task Cards)</label>
+      <input type="text" id="customTitle" placeholder="Short title" style="margin-bottom:12px;">
+    </div>
+    <label>Text / Description</label>
+    <textarea id="customText" rows="4" style="width:100%; padding:10px; margin-bottom:16px; background:#111; color:#e8e8e8; border:1px solid #333; border-radius:6px; resize:vertical;"></textarea>
+    <div class="controls">
+      <button onclick="addCustomCard()">Add Card</button>
+      <button class="secondary" onclick="closeCustomModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+// ============================================================
+// 1. PASTE YOUR FIREBASE CONFIG HERE
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyAbP7fbgCXeFVXuLKvu9XYFVb53CDV45Hs",
+  authDomain: "dommes-gambit.firebaseapp.com",
+  databaseURL: "https://dommes-gambit-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "dommes-gambit",
+  storageBucket: "dommes-gambit.firebasestorage.app",
+  messagingSenderId: "839873468105",
+  appId: "1:839873468105:web:2e4f918839686a9c72df18"
+};
+// ============================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, onValue, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// Hide warning if config looks real
+if (!firebaseConfig.apiKey.includes("YOUR_")) {
+  document.getElementById("configWarning").classList.add("hidden");
+}
+
+const tasks = [ /* ... full task list from previous version ... */ ];
+// (For brevity in this write, the full arrays are included below in the complete file logic)
+
+// Full task / decision / surprise arrays (copied from previous version)
+const fullTasks = [
+  { title: "Tribute", text: "Send 5 L$ to the Domme immediately." },
+  { title: "Stillness", text: "Stay perfectly still for 2 minutes while maintaining an erection. Any movement costs an extra 5 L$." },
+  { title: "Humiliation", text: "Perform an embarrassing act of the Domme's choosing and describe it in detail." },
+  { title: "Control", text: "Give the Domme full control of your next action or decision." },
+  { title: "Edging", text: "Edge yourself for 5 minutes without release. Failure costs 15 L$." },
+  { title: "One Hand", text: "Complete the next task using only one hand. The other must stay on your genitals." },
+  { title: "Beg", text: "Beg the Domme for permission to keep 10 L$. She decides." },
+  { title: "Count", text: "Count every stroke out loud for the next 3 minutes. Miss a count = 2 L$." },
+  { title: "Position", text: "Hold a humiliating position chosen by the Domme for 90 seconds." },
+  { title: "Confession", text: "Confess something embarrassing. The Domme may charge 5–15 L$ based on the confession." },
+  { title: "Humiliation Post", text: "Write a public post on social media (or a private message to the Domme) declaring your submission and willingness to obey. Refusal costs 15 L$." },
+  { title: "Erection Check", text: "You have 3 minutes to show proof of your erection to the Domme (photo or video). Failure: pay 10 L$ and edge for 5 minutes without release." },
+  { title: "Edge of Glory", text: "Edge yourself for 7 minutes without release. If you release or fail to keep track, pay 20 L$." },
+  { title: "Domme’s Choice", text: "Allow the Domme to choose your next task. You must obey without question. Refusal costs 25 L$ plus an additional task." },
+  { title: "Beg for Mercy", text: "Beg the Domme for mercy in the most creative way possible. She judges your performance. If unsatisfied, pay 15 L$ and redo the task." },
+  { title: "Gift of Submission", text: "Purchase a small gift for the Domme from her wishlist or send the equivalent in L$. Refusal or inability means you pay double the cost." },
+  { title: "Reputation Risk", text: "Share a risky but non-explicit statement on social media that the Domme dictates. Refusal costs 30 L$." },
+  { title: "Wallet Drain", text: "Send half of your remaining L$ to the Domme immediately. Refusal gives the Domme full control over your next three moves." },
+  { title: "Time Warp", text: "Set a timer for 5 minutes. Remain fully aroused and ready to provide proof at the Domme's request. Failure: pay 10 L$ and edge for 5 minutes without release." },
+  { title: "Social Media Tease", text: "Post a seductive or suggestive photo on social media (or privately to the Domme) with a caption highlighting your submission. Refusal: pay 15 L$ and write a humiliating public post instead." },
+  { title: "Mental Submission", text: "Correctly answer 5 questions about the Domme's preferences or desires. Failure: pay 10 L$ and write a 500-word essay about her superiority." },
+  { title: "Creative Obedience", text: "Create a piece of art, write a poem, or compose a song that celebrates the Domme's power and control. If unsatisfied, pay 15 L$ and redo the task." },
+  { title: "Personalized Punishment", text: "Allow the Domme to choose a punishment tailored to your specific fears or vulnerabilities. Refusal costs 25 L$ plus an additional task." },
+  { title: "Emotional Investment", text: "Write a heartfelt letter to the Domme expressing gratitude for her guidance and control. If unsatisfied, pay 10 L$ and redo the task." }
+];
+
+const fullDecisions = [
+  { text: "Give up 20 L$ now, or spend the next 5 minutes doing a humiliating task of the Domme's choice." },
+  { text: "Sacrifice an item of value (real or virtual), or lose 30 L$." },
+  { text: "Transfer 15 L$ immediately, or edge for 8 minutes with no release." },
+  { text: "Let the Domme double the next penalty, or pay 10 L$ right now." }
+];
+
+const fullSurprises = [
+  "Edge for 3 minutes. Fail = 12 L$.",
+  "The Domme may add any penalty she wishes for the next 60 seconds.",
+  "Send 8 L$ and describe how it feels to lose it.",
+  "Maintain erection for 4 minutes while the Domme teases you. Lose it = 15 L$.",
+  "The Domme chooses a new rule that lasts for the rest of the session.",
+  "Endurance Test: Perform a series of physical or mental tasks (push-ups, squats, or repeating a humiliating mantra) while maintaining an erection. Failure costs 25 L$ and you must do it again.",
+  "Obedience Training: For the next 10 minutes, follow every command from the Domme without question. Any hesitation or refusal results in a 30 L$ fine and doubles the duration.",
+  "Gamble with Fate: Roll a virtual dice. The number corresponds to a task chosen by the Domme (higher numbers = harder). Refusal costs 50 L$ plus an additional challenge.",
+  "Exposed Nerves: The Domme chooses an embarrassing fact or secret about you. Share it with someone outside the game. Refusal costs 35 L$ and a public humiliation task.",
+  "Ultimate Surrender: Give the Domme full control of your remaining L$ for the next 15 minutes. She may take as much as she wishes. Refusal means you lose all remaining resources plus a punishment task.",
+  "Domme’s Tax: Every minute for the next 5 minutes, send 2 L$ to the Domme. Failure to comply fully doubles the total amount.",
+  "Public Humiliation: Perform a humiliating act in a public space (or live-stream it for the Domme). Refusal or failure costs 60 L$ and a public shaming post."
+];
+
+let tasks = [...fullTasks];
+let decisions = [...fullDecisions];
+let surprises = [...fullSurprises];
+
+let roomCode = null;
+let roomRef = null;
+let state = {
+  sub: 0,
+  domme: 0,
+  erectionPenalty: 10,
+  startTime: null,
+  paused: false,
+  taskTitle: "Current Task",
+  taskText: "Waiting for the Domme to draw a task...",
+  log: []
+};
+let timerInterval = null;
+let amountCallback = null;
+
+function generateRoomCode() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+function showJoin() {
+  document.getElementById("joinArea").classList.remove("hidden");
+}
+
+function createRoom() {
+  const start = parseInt(document.getElementById("startBalance").value) || 100;
+  const penalty = parseInt(document.getElementById("erectionPenalty").value) || 10;
+  roomCode = generateRoomCode();
+  roomRef = ref(db, "rooms/" + roomCode);
+
+  const initial = {
+    sub: start,
+    domme: 0,
+    erectionPenalty: penalty,
+    startTime: Date.now(),
+    paused: false,
+    taskTitle: "Current Task",
+    taskText: "Waiting for the Domme to draw a task...",
+    log: [{ time: new Date().toLocaleTimeString(), msg: `Session started. Sub begins with ${start} L$.`, type: "system" }]
+  };
+
+  set(roomRef, initial).then(() => {
+    enterGame(roomCode);
+    listenToRoom();
+  }).catch(err => alert("Firebase error: " + err.message));
+}
+
+function joinRoom() {
+  const code = document.getElementById("joinCode").value.trim().toUpperCase();
+  if (!code) return alert("Enter a room code.");
+  roomCode = code;
+  roomRef = ref(db, "rooms/" + roomCode);
+  enterGame(roomCode);
+  listenToRoom();
+}
+
+function enterGame(code) {
+  document.getElementById("setup").classList.add("hidden");
+  document.getElementById("game").classList.remove("hidden");
+  document.getElementById("roomDisplay").textContent = code;
+}
+
+function listenToRoom() {
+  onValue(roomRef, (snapshot) => {
+    const data = snapshot.val();
+    if (!data) return;
+    state = { ...state, ...data };
+    updateDisplay();
+    renderLog();
+    document.getElementById("paused").classList.toggle("hidden", !state.paused);
+    if (state.startTime && !timerInterval) {
+      timerInterval = setInterval(updateTimer, 1000);
+    }
+  });
+}
+
+function pushState(partial) {
+  if (!roomRef) return;
+  update(roomRef, partial);
+}
+
+function log(msg, type = "system") {
+  const entry = { time: new Date().toLocaleTimeString(), msg, type };
+  const newLog = [entry, ...(state.log || [])].slice(0, 50);
+  pushState({ log: newLog });
+}
+
+function updateDisplay() {
+  document.getElementById("subBalance").textContent = (state.sub || 0) + " L$";
+  document.getElementById("dommeBalance").textContent = (state.domme || 0) + " L$";
+  document.getElementById("taskTitle").textContent = state.taskTitle || "Current Task";
+  document.getElementById("taskText").textContent = state.taskText || "";
+}
+
+function renderLog() {
+  const el = document.getElementById("log");
+  el.innerHTML = "";
+  (state.log || []).forEach(entry => {
+    const div = document.createElement("div");
+    div.className = "log-entry " + (entry.type || "system");
+    div.textContent = `[${entry.time}] ${entry.msg}`;
+    el.appendChild(div);
+  });
+}
+
+function updateTimer() {
+  if (state.paused || !state.startTime) return;
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  const m = String(Math.floor(elapsed / 60)).padStart(2, "0");
+  const s = String(elapsed % 60).padStart(2, "0");
+  document.getElementById("timer").textContent = `${m}:${s}`;
+}
+
+function transfer(amount, reason) {
+  amount = Math.max(0, Math.min(amount, state.sub || 0));
+  if (amount <= 0) {
+    log("No L$ left to transfer.", "system");
+    return;
+  }
+  const newSub = (state.sub || 0) - amount;
+  const newDomme = (state.domme || 0) + amount;
+  pushState({ sub: newSub, domme: newDomme });
+  log(`Transferred ${amount} L$ — ${reason}`, "transfer");
+  if (newSub <= 0) log("Sub is out of L$.", "penalty");
+}
+
+function drawTask() {
+  if (state.paused) return;
+  const t = tasks[Math.floor(Math.random() * tasks.length)];
+  pushState({ taskTitle: t.title, taskText: t.text });
+  log(`Domme drew task: ${t.title}`, "system");
+}
+
+function drawDecision() {
+  if (state.paused) return;
+  const d = decisions[Math.floor(Math.random() * decisions.length)];
+  pushState({ taskTitle: "Decision Point", taskText: d.text });
+  log("Domme presented a decision point.", "system");
+}
+
+function surpriseChallenge() {
+  if (state.paused) return;
+  const s = surprises[Math.floor(Math.random() * surprises.length)];
+  pushState({ taskTitle: "Surprise Challenge", taskText: s });
+  log("Domme issued a surprise challenge.", "system");
+}
+
+function spinBottle() {
+  if (state.paused) return;
+  const bottle = document.getElementById("bottle");
+  bottle.classList.remove("spinning");
+  void bottle.offsetWidth;
+  const totalDeg = (3 + Math.random() * 3) * 360 + Math.random() * 360;
+  bottle.style.setProperty("--spin-deg", totalDeg + "deg");
+  bottle.classList.add("spinning");
+  log("Domme spins the bottle...", "system");
+
+  setTimeout(() => {
+    bottle.classList.remove("spinning");
+    const choice = Math.floor(Math.random() * 3);
+    if (choice === 0) { drawTask(); document.getElementById("taskTitle").textContent = "Task Card"; }
+    else if (choice === 1) { drawDecision(); }
+    else { surpriseChallenge(); }
+  }, 2400);
+}
+
+function imposePenalty() {
+  if (state.paused) return;
+  openAmountModal("Impose Penalty (L$)", 10, (n) => transfer(n, "Domme imposed penalty"));
+}
+
+function erectionLost() {
+  if (state.paused) return;
+  transfer(state.erectionPenalty || 10, "Erection lost");
+  pushState({ taskTitle: "Penalty Applied", taskText: `Erection lost. ${state.erectionPenalty || 10} L$ transferred.` });
+}
+
+function completeTask() {
+  if (state.paused) return;
+  log("Sub reported task completed.", "system");
+  pushState({ taskTitle: "Task Completed", taskText: "Awaiting Domme's next command..." });
+}
+
+function requestCheckIn() {
+  log("Sub requested a consent check-in.", "system");
+  alert("Consent check-in requested. Domme should pause and confirm the Sub is okay.");
+}
+
+function togglePause() {
+  pushState({ paused: !state.paused });
+  log(state.paused ? "Session resumed." : "SAFE WORD — Session paused.", state.paused ? "system" : "penalty");
+}
+
+function endGame() {
+  if (state.paused) return;
+  if (!confirm("End the game? Remaining L$ will transfer to the Domme.")) return;
+  if ((state.sub || 0) > 0) transfer(state.sub, "End of game — remaining balance");
+  log("GAME ENDED. Domme wins. Settle all logged L$ in Second Life.", "system");
+  pushState({ taskTitle: "Game Over", taskText: `Domme collected a total of ${state.domme || 0} L$.` });
+}
+
+// Modal helpers
+function openAmountModal(title, def, cb) {
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalAmount").value = def;
+  amountCallback = cb;
+  document.getElementById("amountModal").classList.remove("hidden");
+}
+function closeAmountModal() { document.getElementById("amountModal").classList.add("hidden"); amountCallback = null; }
+function confirmAmount() {
+  const n = parseInt(document.getElementById("modalAmount").value);
+  if (!isNaN(n) && n > 0 && amountCallback) amountCallback(n);
+  closeAmountModal();
+}
+
+function openCustomModal() {
+  if (state.paused) return;
+  document.getElementById("customModal").classList.remove("hidden");
+}
+function closeCustomModal() { document.getElementById("customModal").classList.add("hidden"); }
+function addCustomCard() {
+  const type = document.getElementById("customType").value;
+  const text = document.getElementById("customText").value.trim();
+  if (!text) return alert("Enter card text.");
+  if (type === "task") {
+    const title = document.getElementById("customTitle").value.trim() || "Custom Task";
+    tasks.push({ title, text });
+    log(`Custom Task Card added: ${title}`, "system");
+  } else if (type === "decision") {
+    decisions.push({ text });
+    log("Custom Decision Point added.", "system");
+  } else {
+    surprises.push(text);
+    log("Custom Surprise Challenge added.", "system");
+  }
+  closeCustomModal();
+}
+
+// Expose functions to global scope for onclick
+window.createRoom = createRoom;
+window.showJoin = showJoin;
+window.joinRoom = joinRoom;
+window.drawTask = drawTask;
+window.drawDecision = drawDecision;
+window.surpriseChallenge = surpriseChallenge;
+window.spinBottle = spinBottle;
+window.imposePenalty = imposePenalty;
+window.erectionLost = erectionLost;
+window.completeTask = completeTask;
+window.requestCheckIn = requestCheckIn;
+window.togglePause = togglePause;
+window.endGame = endGame;
+window.openCustomModal = openCustomModal;
+window.closeCustomModal = closeCustomModal;
+window.addCustomCard = addCustomCard;
+window.confirmAmount = confirmAmount;
+window.closeAmountModal = closeAmountModal;
+</script>
+</body>
+</html>
